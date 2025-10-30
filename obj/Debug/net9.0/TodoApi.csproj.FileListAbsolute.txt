@@ -131,3 +131,11 @@ E:\Documents\GitHub\apinet\obj\Debug\net9.0\refint\TodoApi.dll
 E:\Documents\GitHub\apinet\obj\Debug\net9.0\TodoApi.pdb
 E:\Documents\GitHub\apinet\obj\Debug\net9.0\TodoApi.genruntimeconfig.cache
 E:\Documents\GitHub\apinet\obj\Debug\net9.0\ref\TodoApi.dll
+E:\Documents\GitHub\apinet\obj\Debug\net9.0\TodoApi.sourcelink.json
+E:\Documents\GitHub\apinet\bin\Debug\net9.0\MessagePack.dll
+E:\Documents\GitHub\apinet\bin\Debug\net9.0\MessagePack.Annotations.dll
+E:\Documents\GitHub\apinet\bin\Debug\net9.0\Microsoft.AspNetCore.Connections.Abstractions.dll
+E:\Documents\GitHub\apinet\bin\Debug\net9.0\Microsoft.AspNetCore.SignalR.Common.dll
+E:\Documents\GitHub\apinet\bin\Debug\net9.0\Microsoft.AspNetCore.SignalR.Protocols.MessagePack.dll
+E:\Documents\GitHub\apinet\bin\Debug\net9.0\Microsoft.Extensions.Features.dll
+E:\Documents\GitHub\apinet\bin\Debug\net9.0\Microsoft.NET.StringTools.dll

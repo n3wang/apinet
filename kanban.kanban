@@ -1,0 +1,70 @@
+{
+  "lists": [
+    {
+      "id": "ccc38ae3-65f5-4fe1-81f6-517e0485217e",
+      "title": "Backlog",
+      "cards": [
+        {
+          "id": "f8564ed6-43c2-4720-91ab-a2b91bca24dc",
+          "listId": "ccc38ae3-65f5-4fe1-81f6-517e0485217e",
+          "title": "Support for Catan",
+          "description": "",
+          "labels": [],
+          "checkboxes": [],
+          "comments": []
+        },
+        {
+          "id": "07b3638b-1c9b-4dcb-aec6-175714bb544b",
+          "listId": "ccc38ae3-65f5-4fe1-81f6-517e0485217e",
+          "title": "How to make it possible for ai computer players?",
+          "description": "",
+          "labels": [],
+          "checkboxes": [],
+          "comments": []
+        }
+      ]
+    },
+    {
+      "id": "322a9cf1-50d6-4a6f-a578-193891a4207a",
+      "title": "Todo",
+      "cards": [
+        {
+          "id": "09d7f86b-7fdf-4dbd-baa4-f0cd86352c93",
+          "listId": "322a9cf1-50d6-4a6f-a578-193891a4207a",
+          "title": "Create Chess Testing from the client",
+          "description": "",
+          "labels": [],
+          "checkboxes": [],
+          "comments": []
+        }
+      ]
+    },
+    {
+      "id": "97fd3b9a-af23-4735-94e2-3ca1b9360817",
+      "title": "Doing",
+      "cards": [
+        {
+          "id": "b114587d-1b18-4d43-8056-bf40aacfd0a4",
+          "listId": "97fd3b9a-af23-4735-94e2-3ca1b9360817",
+          "title": "Create a .net Backend for Chess and Boardgames",
+          "description": "Create a sample chess endpoint using websockets with the idea of differet rooms where it should  be able to send instructions and play as well as a basic room creation system where the person can choose the game and rules e.g. chess, catan, etc and the rules, how many players etc (this has to be flexible as diferent games have different rules settings, create models to support this in a minimalistic way. ",
+          "labels": [],
+          "checkboxes": [],
+          "comments": []
+        }
+      ]
+    },
+    {
+      "id": "81ab2f00-fafa-46ab-9045-4156c7e4e702",
+      "title": "Done",
+      "cards": []
+    }
+  ],
+  "archive": {
+    "lists": [],
+    "cards": []
+  },
+  "settings": {
+    "labels": []
+  }
+}

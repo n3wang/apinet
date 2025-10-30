@@ -6,7 +6,8 @@
       "Bash(dotnet add package:*)",
       "Bash(mkdir:*)",
       "Bash(if exist \"Controllers\\WeatherForecastController.cs\" del \"Controllers\\WeatherForecastController.cs\")",
-      "Bash(if exist \"WeatherForecast.cs\" del \"WeatherForecast.cs\")"
+      "Bash(if exist \"WeatherForecast.cs\" del \"WeatherForecast.cs\")",
+      "Bash(dotnet build:*)"
     ],
     "deny": [],
     "ask": []
