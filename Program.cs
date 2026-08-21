@@ -9,7 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 
 // Configure PostgreSQL connection
-var connectionString = "Host=143.198.247.248;Port=5432;Database=postgres;Username=postgres;Password=423825f574901021";
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? "Host=localhost;Port=5432;Database=apinet;Username=apinet;Password=apinet";
 builder.Services.AddDbContext<TodoContext>(options =>
     options.UseNpgsql(connectionString));
 

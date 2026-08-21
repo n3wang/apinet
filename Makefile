@@ -1,0 +1,143 @@
+# make save-push-all COMMIT_MSG="chore: sync changes"
+
+SHELL := /bin/bash
+
+# Optional override when running from outside the repo.
+WORKDIR ?= $(abspath $(CURDIR)/..)
+
+REPO_NAME := apinet
+APINET_REPO := https://github.com/n3wang/apinet.git
+
+CURRENT_DIR_NAME := $(notdir $(CURDIR))
+ifeq ($(CURRENT_DIR_NAME),$(REPO_NAME))
+APINET_DIR := $(CURDIR)
+else
+APINET_DIR := $(WORKDIR)/$(REPO_NAME)
+endif
+
+DEPLOY_DIR := /root/docker/sites/apinet
+HEALTH_URL ?= https://apinet.l.l0l.in/health
+
+COMMIT_MSG ?= chore: sync changes
+
+REPOS := $(APINET_DIR)
+
+.PHONY: help clone-all pull-all save-push-all sync-all show-layout deploy-main mek
+
+help:
+	@echo "Targets:"
+	@echo "  make clone-all      # Clone repo in expected structure (if missing)"
+	@echo "  make pull-all       # Pull latest changes"
+	@echo "  make save-push-all  # Add, commit, and push changes"
+	@echo "  make mek            # Show git diff against master"
+	@echo "  make sync-all       # pull-all + save-push-all"
+	@echo "  make deploy-main    # pull + rebuild + restart (docker compose up -d --build)"
+	@echo "  make show-layout    # Print resolved directory layout"
+	@echo ""
+	@echo "Optional vars:"
+	@echo "  WORKDIR=/path       # Parent dir where repo should live (if not already in it)"
+	@echo "  COMMIT_MSG='msg'    # Commit message for save-push-all"
+	@echo ""
+
+show-layout:
+	@echo "APINET_DIR:  $(APINET_DIR)"
+	@echo "DEPLOY_DIR:  $(DEPLOY_DIR)"
+
+clone-all:
+	@set -e; \
+	echo "==> Ensuring apinet repo"; \
+	if [ ! -d "$(APINET_DIR)/.git" ]; then \
+		mkdir -p "$(dir $(APINET_DIR))"; \
+		git clone "$(APINET_REPO)" "$(APINET_DIR)"; \
+	else \
+		echo "    Repo exists: $(APINET_DIR)"; \
+	fi; \
+	echo "Done."
+
+pull-all:
+	@set -e; \
+	for repo in $(REPOS); do \
+		echo "==> Pulling $$repo"; \
+		if [ ! -d "$$repo/.git" ]; then \
+			echo "    Skipping (not a git repo): $$repo"; \
+			continue; \
+		fi; \
+		git -C "$$repo" pull --rebase --autostash || git -C "$$repo" pull --rebase; \
+	done; \
+	echo "Done."
+
+save-push-all:
+	@set -e; \
+	for repo in $(REPOS); do \
+		echo "==> Processing $$repo"; \
+		if [ ! -d "$$repo/.git" ]; then \
+			echo "    Skipping (not a git repo): $$repo"; \
+			continue; \
+		fi; \
+		git -C "$$repo" add -A; \
+		if git -C "$$repo" diff --cached --quiet; then \
+			echo "    No changes to commit"; \
+		else \
+			git -C "$$repo" commit -m "$(COMMIT_MSG)"; \
+		fi; \
+		branch=$$(git -C "$$repo" symbolic-ref --short -q HEAD || true); \
+		if [ -z "$$branch" ]; then \
+			echo "    Detached HEAD, skipping push"; \
+			continue; \
+		fi; \
+		git -C "$$repo" push origin "$$branch"; \
+	done; \
+	echo "Done."
+
+sync-all: pull-all save-push-all
+
+mek:
+	@set -e; \
+	for repo in $(REPOS); do \
+		echo "==> Diff vs master: $$repo"; \
+		if [ ! -d "$$repo/.git" ]; then \
+			echo "    Skipping (not a git repo): $$repo"; \
+			continue; \
+		fi; \
+		if git -C "$$repo" show-ref --verify --quiet refs/heads/master; then \
+			git -C "$$repo" --no-pager diff master...HEAD; \
+		elif git -C "$$repo" show-ref --verify --quiet refs/remotes/origin/master; then \
+			git -C "$$repo" --no-pager diff origin/master...HEAD; \
+		else \
+			echo "    Skipping (master branch not found in $$repo)"; \
+		fi; \
+		echo ""; \
+	done
+
+deploy-main:
+	@set -e; \
+	echo "==> Pulling apinet"; \
+	if [ -d "$(APINET_DIR)/.git" ]; then \
+		git -C "$(APINET_DIR)" pull --rebase --autostash || git -C "$(APINET_DIR)" pull --rebase; \
+	else \
+		echo "    Warning: apinet repo not found: $(APINET_DIR)"; \
+	fi; \
+	echo "==> Building and restarting (docker compose up -d --build)"; \
+	cd "$(DEPLOY_DIR)" && docker compose up -d --build; \
+	echo "==> Waiting for apinet to become healthy..."; \
+	APINET_OK=false; \
+	for i in $$(seq 1 24); do \
+		sleep 5; \
+		STATUS=$$(docker inspect --format='{{.State.Status}}' apinet 2>/dev/null || echo "unknown"); \
+		echo "    [$$i/24] apinet: $$STATUS"; \
+		if [ "$$STATUS" = "running" ]; then APINET_OK=true; break; fi; \
+		if [ "$$STATUS" = "restarting" ]; then \
+			echo ""; \
+			echo "ERROR: apinet is crash-looping. Last 60 log lines:"; \
+			docker logs --tail=60 apinet; \
+			exit 1; \
+		fi; \
+	done; \
+	echo "==> Service status"; \
+	cd "$(DEPLOY_DIR)" && docker compose ps; \
+	echo ""; \
+	if [ "$$APINET_OK" = "true" ]; then \
+		echo "==> Deploy complete."; \
+	else \
+		echo "WARN: apinet did not reach 'running' within 2 min — check logs with: docker logs apinet"; \
+	fi
