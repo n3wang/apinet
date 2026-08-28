@@ -1,0 +1,12 @@
+{
+  "dotnet.defaultSolution": "TodoApi.sln",
+  "omnisharp.dotNetCliPaths": [
+    "/Users/nenewang/.dotnet9"
+  ],
+  "dotnetAcquisitionExtension.existingDotnetPath": [
+    {
+      "extensionId": "ms-dotnettools.csharp",
+      "path": "/Users/nenewang/.dotnet9/dotnet"
+    }
+  ]
+}

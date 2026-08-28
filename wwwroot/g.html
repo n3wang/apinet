@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Guild</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #0f1115;
+    --card: #171a21;
+    --border: #262b35;
+    --text: #e8eaed;
+    --muted: #8b93a1;
+    --accent: #6ee7a3;
+    --danger: #f0876b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 32px 16px 64px;
+  }
+  main { width: 100%; max-width: 640px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  section { margin-bottom: 28px; }
+  section h2 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin: 0 0 12px;
+  }
+  .rank-row, .feed-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .rank-row .place { color: var(--muted); width: 1.5em; }
+  .rank-row .name { flex: 1; font-weight: 500; }
+  .rank-row .minutes { color: var(--accent); font-weight: 600; }
+  .feed-row { flex-direction: column; align-items: stretch; }
+  .feed-row .meta { color: var(--muted); font-size: 0.75rem; margin-bottom: 4px; }
+  .feed-row .body { white-space: pre-wrap; }
+  .empty { color: var(--muted); font-size: 0.9rem; }
+  .state { text-align: center; padding: 80px 16px; color: var(--muted); }
+  .password-box { text-align: center; padding: 60px 16px; }
+  .password-box input {
+    display: block;
+    margin: 16px auto;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 1rem;
+    width: 220px;
+  }
+  .password-box button {
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: #0f1115;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .error { color: var(--danger); margin-top: 8px; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="state">Loading…</div>
+</main>
+<script>
+(function () {
+  const app = document.getElementById('app');
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  const code = parts[parts.length - 1] || '';
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function renderState(message) {
+    app.innerHTML = '';
+    app.appendChild(el('div', 'state', message));
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function renderPasswordPrompt(errorText) {
+    app.innerHTML = '';
+    const box = el('div', 'password-box');
+    box.appendChild(el('div', null, 'This guild is password protected.'));
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.placeholder = 'Password';
+    box.appendChild(input);
+    const button = el('button', null, 'View guild');
+    box.appendChild(button);
+    if (errorText) box.appendChild(el('div', 'error', errorText));
+    app.appendChild(box);
+    const submit = () => load(input.value);
+    button.addEventListener('click', submit);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  }
+
+  function render(data) {
+    app.innerHTML = '';
+    app.appendChild(el('h1', null, data.name));
+    app.appendChild(el('p', 'sub', (data.memberCount || 0) + ' member' + (data.memberCount === 1 ? '' : 's')));
+
+    const rankingSection = el('section');
+    rankingSection.appendChild(el('h2', null, 'Ranking'));
+    const ranking = data.ranking || [];
+    if (ranking.length === 0) {
+      rankingSection.appendChild(el('p', 'empty', 'No shared progress yet.'));
+    } else {
+      ranking.forEach((r, i) => {
+        const row = el('div', 'rank-row');
+        row.appendChild(el('div', 'place', '#' + (i + 1)));
+        row.appendChild(el('div', 'name', r.displayName));
+        row.appendChild(el('div', 'minutes', (r.totalMinutes || 0) + ' min'));
+        rankingSection.appendChild(row);
+      });
+    }
+    app.appendChild(rankingSection);
+
+    const feedSection = el('section');
+    feedSection.appendChild(el('h2', null, 'Feed'));
+    const feed = data.feed || [];
+    if (feed.length === 0) {
+      feedSection.appendChild(el('p', 'empty', 'Nothing shared yet.'));
+    } else {
+      feed.forEach((item) => {
+        const row = el('div', 'feed-row');
+        const metaParts = [item.displayName, formatDate(item.date)];
+        row.appendChild(el('div', 'meta', metaParts.filter(Boolean).join(' · ')));
+        if (item.kind === 'post') {
+          row.appendChild(el('div', 'body', item.text || ''));
+        } else {
+          const label = (item.type === 'workout' ? 'Workout' : 'Focus session')
+            + (item.projectName ? ' · ' + item.projectName : '')
+            + (item.minutes ? ' · ' + item.minutes + ' min' : '');
+          row.appendChild(el('div', 'body', label));
+        }
+        feedSection.appendChild(row);
+      });
+    }
+    app.appendChild(feedSection);
+  }
+
+  function load(password) {
+    renderState('Loading…');
+    fetch('/api/public/guilds/' + encodeURIComponent(code) + '/view', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(password ? { password } : {}),
+    })
+      .then((res) => {
+        if (res.status === 404) {
+          renderState('No guild with that code.');
+          return null;
+        }
+        if (!res.ok) {
+          renderState('Something went wrong loading this guild.');
+          return null;
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (!data) return;
+        if (data.requiresPassword) {
+          renderPasswordPrompt(password ? 'Incorrect password.' : null);
+          return;
+        }
+        render(data);
+      })
+      .catch(() => renderState('Something went wrong loading this guild.'));
+  }
+
+  if (!code) {
+    renderState('No guild code given.');
+    return;
+  }
+
+  load(null);
+})();
+</script>
+</body>
+</html>

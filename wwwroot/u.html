@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Profile</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #0f1115;
+    --card: #171a21;
+    --border: #262b35;
+    --text: #e8eaed;
+    --muted: #8b93a1;
+    --accent: #6ee7a3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 32px 16px 64px;
+  }
+  main { width: 100%; max-width: 640px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .handle { color: var(--muted); margin: 0 0 24px; }
+  .stats { display: flex; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; }
+  .stat {
+    flex: 1;
+    min-width: 100px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+  }
+  .stat .value { font-size: 1.4rem; font-weight: 600; color: var(--accent); }
+  .stat .label { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+  section { margin-bottom: 28px; }
+  section h2 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin: 0 0 12px;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .row .title { font-weight: 500; }
+  .row .meta { color: var(--muted); font-size: 0.8rem; }
+  .journal-entry {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+  }
+  .journal-entry .meta { color: var(--muted); font-size: 0.75rem; margin-bottom: 4px; }
+  .journal-entry .text { white-space: pre-wrap; }
+  .empty { color: var(--muted); font-size: 0.9rem; }
+  .state {
+    text-align: center;
+    padding: 80px 16px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="state">Loading…</div>
+</main>
+<script>
+(function () {
+  const app = document.getElementById('app');
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  const handle = parts[parts.length - 1] || '';
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function renderState(message) {
+    app.innerHTML = '';
+    app.appendChild(el('div', 'state', message));
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function render(data) {
+    app.innerHTML = '';
+    app.appendChild(el('h1', null, data.displayName || data.handle));
+    app.appendChild(el('p', 'handle', '@' + data.handle));
+
+    const stats = el('div', 'stats');
+    const statDefs = [
+      ['totalSessions', 'Sessions'],
+      ['totalMinutes', 'Minutes'],
+      ['currentStreak', 'Day streak'],
+    ];
+    statDefs.forEach(([key, label]) => {
+      const box = el('div', 'stat');
+      box.appendChild(el('div', 'value', String((data.stats && data.stats[key]) || 0)));
+      box.appendChild(el('div', 'label', label));
+      stats.appendChild(box);
+    });
+    app.appendChild(stats);
+
+    const sessionsSection = el('section');
+    sessionsSection.appendChild(el('h2', null, 'Recent sessions'));
+    const sessions = data.sessions || [];
+    if (sessions.length === 0) {
+      sessionsSection.appendChild(el('p', 'empty', 'No shared sessions yet.'));
+    } else {
+      sessions.slice(0, 30).forEach((s) => {
+        const row = el('div', 'row');
+        const left = el('div');
+        left.appendChild(el('div', 'title', s.projectName || (s.type === 'workout' ? 'Workout' : 'Focus session')));
+        left.appendChild(el('div', 'meta', formatDate(s.date)));
+        const right = el('div', 'meta', s.minutes ? s.minutes + ' min' : '');
+        row.appendChild(left);
+        row.appendChild(right);
+        sessionsSection.appendChild(row);
+      });
+    }
+    app.appendChild(sessionsSection);
+
+    const journalSection = el('section');
+    journalSection.appendChild(el('h2', null, 'Journal'));
+    const journal = data.journal || [];
+    if (journal.length === 0) {
+      journalSection.appendChild(el('p', 'empty', 'No shared journal entries yet.'));
+    } else {
+      journal.slice(0, 30).forEach((entry) => {
+        const box = el('div', 'journal-entry');
+        const metaParts = [formatDate(entry.date)];
+        if (entry.projectName) metaParts.push(entry.projectName);
+        box.appendChild(el('div', 'meta', metaParts.join(' · ')));
+        box.appendChild(el('div', 'text', entry.text || ''));
+        journalSection.appendChild(box);
+      });
+    }
+    app.appendChild(journalSection);
+  }
+
+  if (!handle) {
+    renderState('No profile handle given.');
+    return;
+  }
+
+  renderState('Loading…');
+  fetch('/api/public/' + encodeURIComponent(handle))
+    .then((res) => {
+      if (res.status === 404) {
+        renderState('This profile isn\'t public.');
+        return null;
+      }
+      if (!res.ok) {
+        renderState('Something went wrong loading this profile.');
+        return null;
+      }
+      return res.json();
+    })
+    .then((data) => {
+      if (data) render(data);
+    })
+    .catch(() => renderState('Something went wrong loading this profile.'));
+})();
+</script>
+</body>
+</html>

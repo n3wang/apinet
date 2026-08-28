@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TodoApi.Models;
 
 namespace TodoApi.Data;
 
-public class TodoContext : DbContext
+public class TodoContext : IdentityDbContext<IdentityUser>
 {
     public TodoContext(DbContextOptions<TodoContext> options) : base(options)
     {
@@ -13,6 +15,12 @@ public class TodoContext : DbContext
     public DbSet<GameRoom> GameRooms { get; set; }
     public DbSet<PlayerSeat> PlayerSeats { get; set; }
     public DbSet<GameMove> GameMoves { get; set; }
+    public DbSet<RefreshToken> RefreshTokens { get; set; }
+    public DbSet<SoloSnapshot> SoloSnapshots { get; set; }
+    public DbSet<PublicProfile> PublicProfiles { get; set; }
+    public DbSet<Guild> Guilds { get; set; }
+    public DbSet<GuildMembership> GuildMemberships { get; set; }
+    public DbSet<GuildPost> GuildPosts { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,7 +35,6 @@ public class TodoContext : DbContext
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("NOW()");
         });
 
-        // GameRoom configuration
         modelBuilder.Entity<GameRoom>(entity =>
         {
             entity.HasKey(e => e.Id);
@@ -40,20 +47,17 @@ public class TodoContext : DbContext
             entity.Property(e => e.StateJson).HasColumnType("jsonb");
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("NOW()");
 
-            // One-to-many: GameRoom -> PlayerSeats
             entity.HasMany(e => e.Seats)
                   .WithOne(e => e.GameRoom)
                   .HasForeignKey(e => e.GameRoomId)
                   .OnDelete(DeleteBehavior.Cascade);
 
-            // One-to-many: GameRoom -> GameMoves
             entity.HasMany(e => e.Moves)
                   .WithOne(e => e.GameRoom)
                   .HasForeignKey(e => e.GameRoomId)
                   .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // PlayerSeat configuration
         modelBuilder.Entity<PlayerSeat>(entity =>
         {
             entity.HasKey(e => e.Id);
@@ -61,12 +65,9 @@ public class TodoContext : DbContext
             entity.Property(e => e.DisplayName).IsRequired().HasMaxLength(100);
             entity.Property(e => e.TagsJson).IsRequired().HasColumnType("jsonb");
             entity.Property(e => e.JoinedAt).HasDefaultValueSql("NOW()");
-
-            // Composite index for room + user uniqueness
             entity.HasIndex(e => new { e.GameRoomId, e.UserId }).IsUnique();
         });
 
-        // GameMove configuration
         modelBuilder.Entity<GameMove>(entity =>
         {
             entity.HasKey(e => e.Id);
@@ -74,14 +75,62 @@ public class TodoContext : DbContext
             entity.Property(e => e.MoveJson).IsRequired().HasColumnType("jsonb");
             entity.Property(e => e.IdempotencyKey).HasMaxLength(100);
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("NOW()");
-
-            // Index for querying moves by room
             entity.HasIndex(e => new { e.GameRoomId, e.MoveNumber });
-
-            // Optional: unique constraint on idempotency key per room
             entity.HasIndex(e => new { e.GameRoomId, e.IdempotencyKey })
                   .IsUnique()
                   .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<RefreshToken>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.TokenHash).IsRequired().HasMaxLength(128);
+            entity.HasIndex(e => e.TokenHash).IsUnique();
+            entity.HasIndex(e => e.UserId);
+        });
+
+        modelBuilder.Entity<SoloSnapshot>(entity =>
+        {
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.UserId).HasMaxLength(450);
+            entity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();
+        });
+
+        modelBuilder.Entity<PublicProfile>(entity =>
+        {
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.UserId).HasMaxLength(450);
+            entity.Property(e => e.Handle).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.DisplayName).HasMaxLength(100);
+            entity.HasIndex(e => e.Handle).IsUnique();
+        });
+
+        modelBuilder.Entity<Guild>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(80);
+            entity.Property(e => e.Code).IsRequired().HasMaxLength(6);
+            entity.Property(e => e.OwnerUserId).IsRequired().HasMaxLength(450);
+            entity.HasIndex(e => e.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<GuildMembership>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.DisplayName).HasMaxLength(100);
+            entity.HasIndex(e => new { e.GuildId, e.UserId }).IsUnique();
+            entity.HasIndex(e => e.UserId);
+        });
+
+        modelBuilder.Entity<GuildPost>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.DisplayName).HasMaxLength(100);
+            entity.Property(e => e.Text).IsRequired().HasMaxLength(2000);
+            entity.HasIndex(e => new { e.GuildId, e.CreatedAt });
         });
     }
 }

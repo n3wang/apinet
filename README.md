@@ -1,5 +1,19 @@
 # Todo API - Deployment Guide
 
+## Deploy locally in MacOS Aug22 2026
+
+```
+source ~/.zshrc
+
+
+which dotnet && dotnet --version
+
+/Users/nenewang/.dotnet9/dotnet
+9.0.317
+
+ConnectionStrings__DefaultConnection="Host=69.62.89.251;Port=5432;Database=apinet;Username=apinet;Password=apinet_s3cret_2026" dotnet watch run --urls "http://localhost:5292"
+```
+
 ## Deploying to CapRover
 
 ### Method 1: Deploy from Docker Image (Recommended)
