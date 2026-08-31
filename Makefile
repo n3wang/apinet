@@ -1,4 +1,5 @@
 # make save-push-all COMMIT_MSG="chore: sync changes"
+# Deploys to https://apinet.l.l0l.in/index.html
 
 SHELL := /bin/bash
 
