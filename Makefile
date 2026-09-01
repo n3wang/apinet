@@ -20,14 +20,26 @@ HEALTH_URL ?= https://apinet.l.l0l.in/health
 
 COMMIT_MSG ?= chore: sync changes
 
+PROJECT := $(APINET_DIR)/TodoApi.csproj
+
+# Migration settings.
+# CONNECTION_STRING: override the target DB. When empty, the app's own config
+#   wins (user-secrets in Development, appsettings/env elsewhere).
+# MIGRATE_FAIL_FAST: 'true' aborts on a failed migration, 'false' warns and
+#   continues. pull-all passes false so a pull never dies on an unreachable DB.
+CONNECTION_STRING ?=
+MIGRATE_ENV ?= Development
+MIGRATE_FAIL_FAST ?= true
+
 REPOS := $(APINET_DIR)
 
-.PHONY: help clone-all pull-all save-push-all sync-all show-layout deploy-main mek
+.PHONY: help clone-all pull-all save-push-all sync-all show-layout deploy-main mek migrate
 
 help:
 	@echo "Targets:"
 	@echo "  make clone-all      # Clone repo in expected structure (if missing)"
-	@echo "  make pull-all       # Pull latest changes"
+	@echo "  make pull-all       # Pull latest changes, then apply migrations"
+	@echo "  make migrate        # Apply pending EF migrations (idempotent)"
 	@echo "  make save-push-all  # Add, commit, and push changes"
 	@echo "  make mek            # Show git diff against master"
 	@echo "  make sync-all       # pull-all + save-push-all"
@@ -37,6 +49,8 @@ help:
 	@echo "Optional vars:"
 	@echo "  WORKDIR=/path       # Parent dir where repo should live (if not already in it)"
 	@echo "  COMMIT_MSG='msg'    # Commit message for save-push-all"
+	@echo "  CONNECTION_STRING=  # Target DB for migrate (default: app config)"
+	@echo "  MIGRATE_ENV=        # ASPNETCORE_ENVIRONMENT for migrate (default: Development)"
 	@echo ""
 
 show-layout:
@@ -63,8 +77,45 @@ pull-all:
 			continue; \
 		fi; \
 		git -C "$$repo" pull --rebase --autostash || git -C "$$repo" pull --rebase; \
-	done; \
-	echo "Done."
+	done
+	@"$(MAKE)" --no-print-directory migrate MIGRATE_FAIL_FAST=false
+	@echo "Done."
+
+# Idempotent: applies only pending migrations, no-ops when the DB is current.
+# Skips cleanly (exit 0) when the .NET SDK or dotnet-ef is absent -- on the
+# deploy host the app applies migrations itself at startup (see Program.cs).
+migrate:
+	@set -e; \
+	echo "==> Applying database migrations"; \
+	if [ ! -f "$(PROJECT)" ]; then \
+		echo "    Skipping (project not found): $(PROJECT)"; \
+		exit 0; \
+	fi; \
+	if ! command -v dotnet >/dev/null 2>&1; then \
+		echo "    Skipping (no .NET SDK on this host)"; \
+		echo "    The app applies migrations on startup instead."; \
+		exit 0; \
+	fi; \
+	if ! dotnet ef --version >/dev/null 2>&1; then \
+		echo "    Skipping (dotnet-ef not installed). Install with:"; \
+		echo "      dotnet tool install --global dotnet-ef"; \
+		exit 0; \
+	fi; \
+	export ASPNETCORE_ENVIRONMENT="$(MIGRATE_ENV)"; \
+	if [ -n "$(CONNECTION_STRING)" ]; then \
+		export ConnectionStrings__DefaultConnection="$(CONNECTION_STRING)"; \
+	fi; \
+	if dotnet ef database update --project "$(PROJECT)"; then \
+		echo "    Migrations up to date."; \
+	elif [ "$(MIGRATE_FAIL_FAST)" = "false" ]; then \
+		echo ""; \
+		echo "WARN: migration failed (DB unreachable or migration error)."; \
+		echo "      Re-run on its own with: make migrate"; \
+	else \
+		echo ""; \
+		echo "ERROR: migration failed."; \
+		exit 1; \
+	fi
 
 save-push-all:
 	@set -e; \

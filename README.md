@@ -14,6 +14,120 @@ which dotnet && dotnet --version
 ConnectionStrings__DefaultConnection="Host=69.62.89.251;Port=5432;Database=apinet;Username=apinet;Password=apinet_s3cret_2026" dotnet watch run --urls "http://localhost:5292"
 ```
 
+## Deploy locally on Windows
+
+### Removing 8080
+
+```
+netstat -ano | findstr ":8080"
+Stop-Process -Id <PID> -Force
+```
+
+Alternatively
+
+```
+$env:SERVER_PORT = "8081"
+make run
+```
+
+http://localhost:8080/swagger-ui/index.html#/
+
+### One-time setup
+
+**1. Install the .NET SDK.** `global.json` pins `9.0.317`, and SDK roll-forward only
+moves *forward* — an older 9.0.x (e.g. 9.0.302) will not satisfy the pin and every
+`dotnet` command fails with "A compatible .NET SDK was not found".
+
+```powershell
+winget install --id Microsoft.DotNet.SDK.9 --exact
+dotnet --version   # must report 9.0.317 or higher
+```
+
+If `dotnet` isn't found in a fresh shell, add `C:\Program Files\dotnet` to PATH.
+
+**2. Install the EF Core CLI** (needed for `make migrate`; not needed to just run the app):
+
+```powershell
+dotnet tool install --global dotnet-ef
+```
+
+**3. Set the connection string.** Use user-secrets rather than `appsettings.json` —
+both `appsettings.json` and `appsettings.Development.json` are tracked by git, so a
+password put there gets committed. User-secrets live outside the repo in
+`%APPDATA%\Microsoft\UserSecrets\` and load automatically in Development.
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=69.62.89.251;Port=5432;Database=apinet;Username=apinet;Password=apinet_s3cret_2026"
+```
+
+For a local database instead, point it at your own Postgres — the code default is
+`Host=localhost;Port=5432;Database=apinet;Username=apinet;Password=apinet`.
+
+### Build and run
+
+```powershell
+dotnet restore
+dotnet build
+dotnet run --urls "http://localhost:5292"
+
+# or with hot reload
+dotnet watch run --urls "http://localhost:5292"
+```
+
+Then open:
+- Swagger UI — http://localhost:5292/
+- Health check — http://localhost:5292/health
+- SignalR game hub — http://localhost:5292/game-hub
+
+Migrations are applied automatically at startup (`Program.cs`), so the database is
+brought up to date on every run.
+
+Dev login seeded in Development: `developer@solo.local` / `Developer123!`
+(configurable via the `DevAccount` section of `appsettings.json`).
+
+### Run the tests
+
+```powershell
+dotnet test
+```
+
+### Notes / gotchas
+
+- **"Build failed" from `dotnet build` or `make migrate`** usually means the app is
+  still running and holding a lock on `bin\Debug\net9.0\TodoApi.dll`. Stop it first.
+- **`make` on Windows** needs GnuWin32/Chocolatey make plus a bash on PATH — run the
+  targets from Git Bash, not PowerShell.
+- Overriding config from PowerShell uses `$env:` rather than the inline `VAR=value`
+  prefix that works in bash:
+  ```powershell
+  $env:ConnectionStrings__DefaultConnection = "Host=...;Port=5432;..."
+  $env:ASPNETCORE_ENVIRONMENT = "Development"
+  ```
+
+## Database migrations
+
+Migrations run automatically when the app starts. To apply them on their own —
+for example after pulling new code, without starting the app:
+
+```bash
+make migrate
+```
+
+This is idempotent: it applies only pending migrations and no-ops when the database
+is already current. It also skips cleanly (exit 0) on hosts without the .NET SDK or
+`dotnet-ef` installed, since the app migrates itself on startup there.
+
+`make pull-all` runs this automatically after pulling. A migration failure there is
+a warning rather than a hard error, so an unreachable database never breaks a pull.
+
+```bash
+# target a specific database instead of the app's configured one
+make migrate CONNECTION_STRING="Host=...;Port=5432;Database=apinet;Username=apinet;Password=..."
+
+# run against a non-Development environment
+make migrate MIGRATE_ENV=Production
+```
+
 ## Deploying to CapRover
 
 ### Method 1: Deploy from Docker Image (Recommended)

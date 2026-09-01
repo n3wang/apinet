@@ -4200,24 +4200,32 @@
     ]
   },
   "packageFolders": {
-    "/Users/nenewang/.nuget/packages/": {}
+    "C:\\Users\\Nelson Wang\\.nuget\\packages\\": {},
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "/Users/nenewang/Documents/GIT/apinet/TodoApi.csproj",
+      "projectUniqueName": "E:\\projects-git\\apinet\\TodoApi.csproj",
       "projectName": "TodoApi",
-      "projectPath": "/Users/nenewang/Documents/GIT/apinet/TodoApi.csproj",
-      "packagesPath": "/Users/nenewang/.nuget/packages/",
-      "outputPath": "/Users/nenewang/Documents/GIT/apinet/obj/",
+      "projectPath": "E:\\projects-git\\apinet\\TodoApi.csproj",
+      "packagesPath": "C:\\Users\\Nelson Wang\\.nuget\\packages\\",
+      "outputPath": "E:\\projects-git\\apinet\\obj\\",
       "projectStyle": "PackageReference",
+      "fallbackFolders": [
+        "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+      ],
       "configFilePaths": [
-        "/Users/nenewang/.nuget/NuGet/NuGet.Config"
+        "C:\\Users\\Nelson Wang\\AppData\\Roaming\\NuGet\\NuGet.Config",
+        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
       ],
       "originalTargetFrameworks": [
         "net9.0"
       ],
       "sources": {
+        "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+        "C:\\Program Files\\dotnet\\library-packs": {},
         "https://api.nuget.org/v3/index.json": {}
       },
       "frameworks": {
@@ -4304,7 +4312,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "/Users/nenewang/.dotnet9/sdk/9.0.317/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.317/PortableRuntimeIdentifierGraph.json"
       }
     }
   },
