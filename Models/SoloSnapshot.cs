@@ -9,4 +9,8 @@ public class SoloSnapshot
     public JsonDocument Payload { get; set; } = JsonDocument.Parse("{}");
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public bool HasData { get; set; }
+
+    /// Postgres row version (xmin). Changes on every write: used as the
+    /// snapshot's version / ETag and as an optimistic-concurrency token.
+    public uint Version { get; set; }
 }

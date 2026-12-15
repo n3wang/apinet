@@ -467,3 +467,4 @@ E:\projects-git\apinet\obj\Debug\net9.0\refint\TodoApi.dll
 E:\projects-git\apinet\obj\Debug\net9.0\TodoApi.pdb
 E:\projects-git\apinet\obj\Debug\net9.0\TodoApi.genruntimeconfig.cache
 E:\projects-git\apinet\obj\Debug\net9.0\ref\TodoApi.dll
+E:\projects-git\apinet\obj\Debug\net9.0\compressed\eg9i1dvwsc-duc616zj97.gz

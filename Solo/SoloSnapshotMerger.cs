@@ -3,14 +3,52 @@ using System.Text.Json.Nodes;
 
 namespace TodoApi.Solo;
 
+/// Merges one device's snapshot (full or partial) into the stored one.
+///
+/// Each top-level key follows a merge rule (see [Rules]). Keys without a rule
+/// are inferred from their shape, so a new client collection syncs without a
+/// server change:
+///   - array of objects with "clientId"/"id" → <see cref="MergeRule.ObjectList"/>
+///   - object                                 → <see cref="MergeRule.Document"/>
+///   - anything else                          → incoming replaces existing
+///
+/// Objects (documents and list items) merge with <see cref="MergeObject"/>:
+/// per-field last-writer-wins when either side carries "fieldUpdatedAt",
+/// otherwise whole-object last-writer-wins on "updatedAt". Either way, keys
+/// only one side knows are kept, so an older app version never erases fields
+/// it doesn't understand.
 public static class SoloSnapshotMerger
 {
-    private static readonly HashSet<string> KnownTopLevel =
-    [
-        "schemaVersion", "installId", "updatedAt",
-        "settings", "progress", "projects", "pomodoros", "workouts", "earnedCardIds",
-        "journalEntries"
-    ];
+    public enum MergeRule
+    {
+        Document,
+        ObjectList,
+        StringSet,
+        Progress,
+    }
+
+    public const string UpdatedAtKey = "updatedAt";
+    public const string FieldUpdatedAtKey = "fieldUpdatedAt";
+
+    public static readonly IReadOnlyDictionary<string, MergeRule> Rules =
+        new Dictionary<string, MergeRule>(StringComparer.Ordinal)
+        {
+            ["settings"] = MergeRule.Document,
+            ["progress"] = MergeRule.Progress,
+            ["projects"] = MergeRule.ObjectList,
+            ["pomodoros"] = MergeRule.ObjectList,
+            ["workouts"] = MergeRule.ObjectList,
+            ["journalEntries"] = MergeRule.ObjectList,
+            ["earnedCardIds"] = MergeRule.StringSet,
+        };
+
+    /// Envelope keys: not data, handled explicitly.
+    private static readonly HashSet<string> EnvelopeKeys =
+        ["schemaVersion", "installId", UpdatedAtKey];
+
+    /// Envelope keys that change on every write without being user data;
+    /// ignored when deciding whether a merge changed anything.
+    private static readonly HashSet<string> VolatileKeys = ["installId", UpdatedAtKey];
 
     public static JsonObject Merge(JsonNode? existingNode, JsonNode? incomingNode)
     {
@@ -18,41 +56,126 @@ public static class SoloSnapshotMerger
         var incoming = incomingNode as JsonObject ?? new JsonObject();
         var result = CloneObject(existing);
 
-        MergeDocument("settings", result, incoming);
-        MergeProgress(result, incoming);
-        MergeListByClientId("projects", result, incoming);
-        MergeListByClientId("pomodoros", result, incoming);
-        MergeListByClientId("workouts", result, incoming);
-        MergeListByClientId("journalEntries", result, incoming);
-        UnionStringIds("earnedCardIds", result, incoming);
-        RecomputeProgressFromPomodoros(result);
-
-        foreach (var prop in incoming)
+        foreach (var (key, value) in incoming)
         {
-            if (KnownTopLevel.Contains(prop.Key))
+            if (EnvelopeKeys.Contains(key))
             {
                 continue;
             }
 
-            result[prop.Key] = prop.Value?.DeepClone();
+            switch (RuleFor(key, value))
+            {
+                case MergeRule.Document:
+                    MergeDocument(key, result, incoming);
+                    break;
+                case MergeRule.ObjectList:
+                    MergeListByClientId(key, result, incoming);
+                    break;
+                case MergeRule.StringSet:
+                    UnionStringIds(key, result, incoming);
+                    break;
+                case MergeRule.Progress:
+                    MergeProgress(result, incoming);
+                    break;
+                default:
+                    result[key] = value?.DeepClone();
+                    break;
+            }
         }
 
-        if (incoming["schemaVersion"] != null)
-        {
-            result["schemaVersion"] = incoming["schemaVersion"]!.DeepClone();
-        }
-        else if (result["schemaVersion"] == null)
-        {
-            result["schemaVersion"] = 1;
-        }
+        RecomputeProgressFromPomodoros(result);
+
+        var existingVersion = ReadInt(existing, "schemaVersion") ?? 1;
+        var incomingVersion = ReadInt(incoming, "schemaVersion") ?? 1;
+        result["schemaVersion"] = Math.Max(existingVersion, incomingVersion);
 
         if (incoming["installId"] != null)
         {
             result["installId"] = incoming["installId"]!.DeepClone();
         }
 
-        result["updatedAt"] = DateTime.UtcNow.ToString("o");
+        result[UpdatedAtKey] = DateTime.UtcNow.ToString("o");
         return result;
+    }
+
+    /// True when [a] and [b] hold the same data (envelope noise ignored).
+    /// Used to skip no-op writes so the stored version only moves on real change.
+    public static bool SameContent(JsonNode? a, JsonNode? b)
+    {
+        return JsonNode.DeepEquals(WithoutVolatile(a), WithoutVolatile(b));
+    }
+
+    /// The parts of [merged] that differ from what the device sent in
+    /// [incoming]: entries the server resolved differently (another device
+    /// won, the server recomputed, or kept fields the device didn't send).
+    /// A device whose state already equals the stored base only needs these.
+    public static JsonObject Corrections(JsonObject merged, JsonObject incoming)
+    {
+        var corrections = new JsonObject();
+        foreach (var (key, value) in incoming)
+        {
+            if (EnvelopeKeys.Contains(key))
+            {
+                continue;
+            }
+
+            var mergedValue = merged[key];
+            if (value is JsonArray incomingList && mergedValue is JsonArray mergedList
+                && RuleFor(key, value) == MergeRule.ObjectList)
+            {
+                var mergedById = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+                foreach (var item in EnumerateObjects(mergedList))
+                {
+                    mergedById[ClientId(item) ?? SyntheticClientId(item)] = item;
+                }
+
+                var changed = new JsonArray();
+                foreach (var item in EnumerateObjects(incomingList))
+                {
+                    var id = ClientId(item) ?? SyntheticClientId(item);
+                    if (mergedById.TryGetValue(id, out var resolved) && !SameIgnoringClientId(resolved, item))
+                    {
+                        changed.Add(resolved.DeepClone());
+                    }
+                }
+
+                if (changed.Count > 0)
+                {
+                    corrections[key] = changed;
+                }
+            }
+            else if (!JsonNode.DeepEquals(mergedValue, value))
+            {
+                corrections[key] = mergedValue?.DeepClone();
+            }
+        }
+
+        // Progress is recomputed from the merged history, so it may change
+        // even when the device didn't send it.
+        if (merged["progress"] is JsonObject progress
+            && !corrections.ContainsKey("progress")
+            && !JsonNode.DeepEquals(progress, incoming["progress"]))
+        {
+            corrections["progress"] = progress.DeepClone();
+        }
+
+        return corrections;
+    }
+
+    private static MergeRule? RuleFor(string key, JsonNode? value)
+    {
+        if (Rules.TryGetValue(key, out var rule))
+        {
+            return rule;
+        }
+
+        return value switch
+        {
+            JsonObject => MergeRule.Document,
+            JsonArray arr when arr.Count > 0 && arr.All(i => i is JsonObject o && ClientId(o) != null)
+                => MergeRule.ObjectList,
+            _ => null,
+        };
     }
 
     private static void MergeDocument(string key, JsonObject result, JsonObject incoming)
@@ -62,24 +185,93 @@ public static class SoloSnapshotMerger
             return;
         }
 
-        var existingDoc = result[key] as JsonObject ?? new JsonObject();
-        if (PreferIncoming(existingDoc, incomingDoc))
+        result[key] = result[key] is JsonObject existingDoc
+            ? MergeObject(existingDoc, incomingDoc)
+            : CloneObject(incomingDoc);
+    }
+
+    /// Merges two versions of one object (a settings document, a project…).
+    ///
+    /// With "fieldUpdatedAt" on either side, each field is decided on its own
+    /// stamp (falling back to the object's "updatedAt"), so concurrent edits
+    /// to different fields both survive. Without it, the newer "updatedAt"
+    /// wins the fields it sends. Keys only one side has are always kept.
+    public static JsonObject MergeObject(JsonObject existing, JsonObject incoming)
+    {
+        var existingFields = existing[FieldUpdatedAtKey] as JsonObject;
+        var incomingFields = incoming[FieldUpdatedAtKey] as JsonObject;
+        var existingAt = ReadUpdatedAt(existing);
+        var incomingAt = ReadUpdatedAt(incoming);
+        var result = CloneObject(existing);
+
+        if (existingFields == null && incomingFields == null)
         {
-            result[key] = CloneObject(incomingDoc);
-        }
-        else
-        {
-            var merged = CloneObject(existingDoc);
-            foreach (var prop in incomingDoc)
+            if (!PreferIncoming(existing, incoming))
             {
-                if (!merged.ContainsKey(prop.Key))
+                return result;
+            }
+
+            foreach (var (key, value) in incoming)
+            {
+                result[key] = value?.DeepClone();
+            }
+
+            return result;
+        }
+
+        var fieldStamps = existingFields != null ? CloneObject(existingFields) : new JsonObject();
+        DateTime? newest = existingAt;
+        foreach (var (key, value) in incoming)
+        {
+            if (key is UpdatedAtKey or FieldUpdatedAtKey)
+            {
+                continue;
+            }
+
+            var inAt = ReadStamp(incomingFields, key) ?? incomingAt;
+            if (!existing.ContainsKey(key))
+            {
+                result[key] = value?.DeepClone();
+                SetStamp(fieldStamps, key, inAt);
+            }
+            else
+            {
+                var exAt = ReadStamp(existingFields, key) ?? existingAt;
+                if (Newer(inAt, exAt))
                 {
-                    merged[prop.Key] = prop.Value?.DeepClone();
+                    result[key] = value?.DeepClone();
+                    SetStamp(fieldStamps, key, inAt);
+                }
+                else
+                {
+                    SetStamp(fieldStamps, key, exAt);
                 }
             }
 
-            result[key] = merged;
+            if (inAt != null && (newest == null || inAt > newest))
+            {
+                newest = inAt;
+            }
         }
+
+        result[FieldUpdatedAtKey] = fieldStamps;
+        if (newest != null)
+        {
+            result[UpdatedAtKey] = newest.Value.ToString("o");
+        }
+
+        return result;
+    }
+
+    /// Incoming wins ties and wins when neither side has a stamp (legacy data).
+    private static bool Newer(DateTime? incoming, DateTime? existing)
+    {
+        if (incoming == null)
+        {
+            return existing == null;
+        }
+
+        return existing == null || incoming >= existing;
     }
 
     /// Wallet fields take the max across devices so one device cannot rewind
@@ -234,7 +426,7 @@ public static class SoloSnapshotMerger
                 continue;
             }
 
-            map[id] = PreferIncoming(existing, item) ? CloneObject(item) : existing;
+            map[id] = MergeObject(existing, item);
         }
 
         var arr = new JsonArray();
@@ -339,18 +531,61 @@ public static class SoloSnapshotMerger
         return incomingAt >= existingAt;
     }
 
-    private static DateTime? ReadUpdatedAt(JsonObject obj)
+    private static DateTime? ReadStamp(JsonObject? stamps, string key)
     {
-        if (obj["updatedAt"] is JsonValue v && v.TryGetValue<string>(out var s)
-            && DateTime.TryParse(s, out var parsed))
+        if (stamps?[key] is JsonValue v && v.TryGetValue<string>(out var s)
+            && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
         {
-            return parsed.ToUniversalTime();
+            return parsed;
         }
 
         return null;
     }
 
-    private static string? ClientId(JsonObject obj)
+    private static void SetStamp(JsonObject stamps, string key, DateTime? at)
+    {
+        if (at != null)
+        {
+            stamps[key] = at.Value.ToString("o");
+        }
+    }
+
+    private static JsonNode? WithoutVolatile(JsonNode? node)
+    {
+        if (node is not JsonObject obj)
+        {
+            return node;
+        }
+
+        var copy = CloneObject(obj);
+        foreach (var key in VolatileKeys)
+        {
+            copy.Remove(key);
+        }
+
+        return copy;
+    }
+
+    private static bool SameIgnoringClientId(JsonObject resolved, JsonObject sent)
+    {
+        if (JsonNode.DeepEquals(resolved, sent))
+        {
+            return true;
+        }
+
+        if (sent.ContainsKey("clientId") || !resolved.ContainsKey("clientId"))
+        {
+            return false;
+        }
+
+        var copy = CloneObject(resolved);
+        copy.Remove("clientId");
+        return JsonNode.DeepEquals(copy, sent);
+    }
+
+    private static DateTime? ReadUpdatedAt(JsonObject obj) => ReadStamp(obj, UpdatedAtKey);
+
+    internal static string? ClientId(JsonObject obj)
     {
         return ReadString(obj, "clientId") ?? ReadString(obj, "id");
     }

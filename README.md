@@ -259,6 +259,30 @@ After deployment, your API will be available at:
 - `PUT /api/todo/{id}` - Update todo
 - `DELETE /api/todo/{id}` - Delete todo
 
+### JSON document store (`/api/store`)
+
+Schemaless store for quick prototypes, same routes and response shape as
+springbackend's `/api/store`. **Public, no auth**: don't store private data.
+Documents live in the `store_documents` table (`jsonb`).
+
+- `GET /api/store` - List collection names
+- `GET /api/store/{collection}` - List documents (oldest first)
+- `POST /api/store/{collection}` - Create from any JSON object → `201`
+- `GET /api/store/{collection}/{id}` - Get one → `200` / `404`
+- `PUT /api/store/{collection}/{id}` - Replace the whole body
+- `PATCH /api/store/{collection}/{id}` - Merge top-level keys
+- `DELETE /api/store/{collection}/{id}` - Delete one → `204`
+- `DELETE /api/store/{collection}` - Delete the collection → `204`
+
+Collection names: 1–100 letters (any language), digits, `_` or `-`.
+Responses add `_id`, `_createdAt`, `_updatedAt`; those keys are ignored in
+request bodies.
+
+```bash
+curl -X POST localhost:5292/api/store/notes -H 'Content-Type: application/json' -d '{"title":"hi"}'
+curl localhost:5292/api/store/notes
+```
+
 ## Local Development
 
 ### Run Locally
