@@ -110,6 +110,17 @@ builder.Services.AddSwaggerGen(c =>
             Array.Empty<string>()
         },
     });
+    // Controllers declare nested request DTOs with the same name (e.g. UpdateSharingRequest),
+    // so prefix nested types with their declaring type to keep schema ids unique.
+    c.CustomSchemaIds(SchemaId);
+
+    static string SchemaId(Type t)
+    {
+        var name = t.IsGenericType
+            ? $"{t.Name[..t.Name.IndexOf('`')]}Of{string.Join("And", t.GetGenericArguments().Select(SchemaId))}"
+            : t.Name;
+        return t.IsNested ? SchemaId(t.DeclaringType!) + name : name;
+    }
 });
 
 var app = builder.Build();
