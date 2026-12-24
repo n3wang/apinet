@@ -856,5 +856,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# .NET build output
+obj/
 # IRL Quest content packs clone (Content:Root default)
 /content_data/
