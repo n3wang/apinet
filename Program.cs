@@ -81,6 +81,8 @@ builder.Services.AddSignalR()
     .AddMessagePackProtocol();
 
 builder.Services.AddSingleton<RoomManager>();
+// IRL Quest content packs: a git clone at Content:Root (see README).
+builder.Services.AddSingleton<ContentPackStore>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>

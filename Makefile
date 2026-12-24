@@ -16,6 +16,12 @@ APINET_DIR := $(WORKDIR)/$(REPO_NAME)
 endif
 
 DEPLOY_DIR := /root/docker/sites/apinet
+
+# IRL Quest content packs: a clone of their own repo, served by apinet from
+# Content:Root (mounted into the container). Not in REPOS, so save-push-all
+# never commits on the server.
+CONTENT_REPO ?= git@github.com:n3wang/irl_quest_content.git
+CONTENT_DIR ?= $(abspath $(APINET_DIR)/..)/irl_quest_content
 HEALTH_URL ?= https://apinet.l.l0l.in/health
 
 COMMIT_MSG ?= chore: sync changes
@@ -43,7 +49,7 @@ help:
 	@echo "  make save-push-all  # Add, commit, and push changes"
 	@echo "  make mek            # Show git diff against master"
 	@echo "  make sync-all       # pull-all + save-push-all"
-	@echo "  make deploy-main    # pull + rebuild + restart (docker compose up -d --build)"
+	@echo "  make deploy-main    # pull apinet + content packs, rebuild, restart"
 	@echo "  make show-layout    # Print resolved directory layout"
 	@echo ""
 	@echo "Optional vars:"
@@ -56,6 +62,7 @@ help:
 show-layout:
 	@echo "APINET_DIR:  $(APINET_DIR)"
 	@echo "DEPLOY_DIR:  $(DEPLOY_DIR)"
+	@echo "CONTENT_DIR: $(CONTENT_DIR)"
 
 clone-all:
 	@set -e; \
@@ -65,6 +72,12 @@ clone-all:
 		git clone "$(APINET_REPO)" "$(APINET_DIR)"; \
 	else \
 		echo "    Repo exists: $(APINET_DIR)"; \
+	fi; \
+	echo "==> Ensuring content packs repo"; \
+	if [ ! -d "$(CONTENT_DIR)/.git" ]; then \
+		git clone "$(CONTENT_REPO)" "$(CONTENT_DIR)"; \
+	else \
+		echo "    Repo exists: $(CONTENT_DIR)"; \
 	fi; \
 	echo "Done."
 
@@ -167,6 +180,12 @@ deploy-main:
 		git -C "$(APINET_DIR)" pull --rebase --autostash || git -C "$(APINET_DIR)" pull --rebase; \
 	else \
 		echo "    Warning: apinet repo not found: $(APINET_DIR)"; \
+	fi; \
+	echo "==> Pulling content packs"; \
+	if [ -d "$(CONTENT_DIR)/.git" ]; then \
+		git -C "$(CONTENT_DIR)" pull --ff-only; \
+	else \
+		echo "    Warning: content repo not found: $(CONTENT_DIR) (run make clone-all)"; \
 	fi; \
 	echo "==> Building and restarting (docker compose up -d --build)"; \
 	cd "$(DEPLOY_DIR)" && docker compose up -d --build; \

@@ -7,3 +7,7 @@ services:
       - "8080:8080"
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
+      - Content__Root=/data/content
+    volumes:
+      # Content packs: a git clone of irl_quest_content (read-only).
+      - ${CONTENT_DIR:-./content_data}:/data/content:ro

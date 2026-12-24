@@ -283,6 +283,44 @@ curl -X POST localhost:5292/api/store/notes -H 'Content-Type: application/json' 
 curl localhost:5292/api/store/notes
 ```
 
+### Content packs (`/api/content`)
+
+Downloadable packs for the IRL Quest app: music, room GIFs and card art the
+app doesn't bundle. They live in their own git repo, `irl_quest_content`;
+the server keeps a clone, and apinet serves it read-only. The app reads
+`GET /api/content/manifest.json` (its default source), then downloads each
+file and checks its SHA-256.
+
+- `GET /api/content/manifest.json` - The repo's committed manifest (every pack, file sizes and hashes)
+- `GET /api/content/packs/{path}` - One pack file, with range requests
+
+Only files listed in the manifest are served; `.git/`, `tools/` and anything
+unlisted return `404`. Everything listed is **public**, so only push content
+you have the right to distribute.
+
+**Publishing:** in `irl_quest_content`, change a pack, bump its `version`,
+run `python tools/build_manifest.py`, commit and push. Then `make
+deploy-main` on the server pulls it (`git pull --ff-only` in `CONTENT_DIR`).
+
+**Server setup (once):**
+
+1. Give the server read access to the private repo: add its SSH public key
+   as a read-only *deploy key* in the repo's GitHub settings.
+2. `make clone-all` clones it to `CONTENT_DIR` (default: next to apinet,
+   `../irl_quest_content`; override with `CONTENT_DIR=` / `CONTENT_REPO=`).
+3. Mount it into the container in `/root/docker/sites/apinet`'s compose file:
+
+   ```yaml
+       environment:
+         - Content__Root=/data/content
+       volumes:
+         - /path/to/irl_quest_content:/data/content:ro
+   ```
+
+Locally, `Content:Root` defaults to `./content_data` (gitignored). Point it
+at your checkout instead, e.g. `Content__Root=../solo_level_system/irl_quest_content
+dotnet run`, or `CONTENT_DIR=... docker compose up`.
+
 ## Local Development
 
 ### Run Locally
