@@ -17,6 +17,9 @@ APINET_DIR := $(WORKDIR)/$(REPO_NAME)
 endif
 
 DEPLOY_DIR := /root/docker/sites/apinet
+# IRL Quest content packs: a clone of their own repo, mounted into the container.
+# Not in REPOS, so save-push-all never commits there.
+CONTENT_DIR ?= $(abspath $(APINET_DIR)/..)/irl_quest_content
 HEALTH_URL ?= https://apinet.l.l0l.in/health
 
 COMMIT_MSG ?= chore: sync changes
@@ -34,7 +37,7 @@ MIGRATE_FAIL_FAST ?= true
 
 REPOS := $(APINET_DIR)
 
-.PHONY: help clone-all pull-all save-push-all sync-all show-layout deploy-main mek migrate
+.PHONY: help clone-all pull-all save-push-all sync-all on-test show-layout deploy-main mek migrate
 
 help:
 	@echo "Targets:"
@@ -43,8 +46,8 @@ help:
 	@echo "  make migrate        # Apply pending EF migrations (idempotent)"
 	@echo "  make save-push-all  # Add, commit, and push changes"
 	@echo "  make mek            # Show git diff against master"
-	@echo "  make sync-all       # pull-all + save-push-all"
-	@echo "  make deploy-main    # pull + rebuild + restart (docker compose up -d --build)"
+	@echo "  make sync-all       # Save your work on the test branch (deploys nothing)"
+	@echo "  make deploy-main    # Move test to master; Jenkins then builds and deploys it"
 	@echo "  make show-layout    # Print resolved directory layout"
 	@echo ""
 	@echo "Optional vars:"
@@ -57,6 +60,7 @@ help:
 show-layout:
 	@echo "APINET_DIR:  $(APINET_DIR)"
 	@echo "DEPLOY_DIR:  $(DEPLOY_DIR)"
+	@echo "CONTENT_DIR: $(CONTENT_DIR)"
 
 clone-all:
 	@set -e; \
@@ -141,7 +145,7 @@ save-push-all:
 	done; \
 	echo "Done."
 
-sync-all: pull-all save-push-all
+sync-all: on-test pull-all save-push-all
 
 mek:
 	@set -e; \
@@ -161,35 +165,20 @@ mek:
 		echo ""; \
 	done
 
+# First run creates the test branch. Uncommitted changes come along.
+on-test:
+	git -C "$(APINET_DIR)" fetch origin
+	git -C "$(APINET_DIR)" switch test || ( git -C "$(APINET_DIR)" switch -c test && git -C "$(APINET_DIR)" push -u origin test )
+
+# Only what sync-all already pushed goes out. Never forces: if master has commits
+# that test lacks, git refuses; run "git merge origin/master" on test, then retry.
 deploy-main:
-	@set -e; \
-	echo "==> Pulling apinet"; \
-	if [ -d "$(APINET_DIR)/.git" ]; then \
-		git -C "$(APINET_DIR)" pull --rebase --autostash || git -C "$(APINET_DIR)" pull --rebase; \
+	@if [ -d "$(CONTENT_DIR)/.git" ]; then \
+		echo "==> Pulling content packs (live at once, no rebuild)"; \
+		git -C "$(CONTENT_DIR)" pull --ff-only; \
 	else \
-		echo "    Warning: apinet repo not found: $(APINET_DIR)"; \
-	fi; \
-	echo "==> Building and restarting (docker compose up -d --build)"; \
-	cd "$(DEPLOY_DIR)" && docker compose up -d --build; \
-	echo "==> Waiting for apinet to become healthy..."; \
-	APINET_OK=false; \
-	for i in $$(seq 1 24); do \
-		sleep 5; \
-		STATUS=$$(docker inspect --format='{{.State.Status}}' apinet 2>/dev/null || echo "unknown"); \
-		echo "    [$$i/24] apinet: $$STATUS"; \
-		if [ "$$STATUS" = "running" ]; then APINET_OK=true; break; fi; \
-		if [ "$$STATUS" = "restarting" ]; then \
-			echo ""; \
-			echo "ERROR: apinet is crash-looping. Last 60 log lines:"; \
-			docker logs --tail=60 apinet; \
-			exit 1; \
-		fi; \
-	done; \
-	echo "==> Service status"; \
-	cd "$(DEPLOY_DIR)" && docker compose ps; \
-	echo ""; \
-	if [ "$$APINET_OK" = "true" ]; then \
-		echo "==> Deploy complete."; \
-	else \
-		echo "WARN: apinet did not reach 'running' within 2 min — check logs with: docker logs apinet"; \
+		echo "WARN: content repo not found: $(CONTENT_DIR)"; \
 	fi
+	git -C "$(APINET_DIR)" fetch origin
+	git -C "$(APINET_DIR)" push origin refs/remotes/origin/test:refs/heads/master
+	@echo "Sent to master. Jenkins deploys it within a few minutes: https://jenkins.l.l0l.in/job/apinet/"

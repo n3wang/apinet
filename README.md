@@ -11,7 +11,9 @@ which dotnet && dotnet --version
 /Users/nenewang/.dotnet9/dotnet
 9.0.317
 
-ConnectionStrings__DefaultConnection="Host=69.62.89.251;Port=5432;Database=apinet;Username=apinet;Password=apinet_s3cret_2026" dotnet watch run --urls "http://localhost:5292"
+# The database is only reachable from the server. Open a tunnel first, in another terminal:
+#   ssh -L 5432:127.0.0.1:5432 root@69.62.89.251
+ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=apinet;Username=apinet;Password=<ask: POSTGRES_PASSWORD on the server>" dotnet watch run --urls "http://localhost:5292"
 ```
 
 ## Deploy locally on Windows
@@ -57,7 +59,7 @@ password put there gets committed. User-secrets live outside the repo in
 `%APPDATA%\Microsoft\UserSecrets\` and load automatically in Development.
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=69.62.89.251;Port=5432;Database=apinet;Username=apinet;Password=apinet_s3cret_2026"
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=apinet;Username=apinet;Password=<ask: POSTGRES_PASSWORD on the server>"
 ```
 
 For a local database instead, point it at your own Postgres — the code default is
