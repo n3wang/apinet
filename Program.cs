@@ -19,12 +19,24 @@ builder.Services.AddControllers()
             System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip;
     });
 
+// Low-bandwidth clients: compress JSON responses and accept gzip/brotli
+// request bodies (Content-Encoding). Clients learn they may compress uploads
+// from the X-Accept-Request-Encoding response header added below.
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+});
+builder.Services.AddRequestDecompression();
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
         policy.AllowAnyHeader()
             .AllowAnyMethod()
-            .AllowAnyOrigin());
+            .AllowAnyOrigin()
+            .WithExposedHeaders("ETag", "X-Accept-Request-Encoding"));
 });
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -69,6 +81,8 @@ builder.Services.AddSignalR()
     .AddMessagePackProtocol();
 
 builder.Services.AddSingleton<RoomManager>();
+// IRL Quest content packs: a git clone at Content:Root (see README).
+builder.Services.AddSingleton<ContentPackStore>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -98,6 +112,17 @@ builder.Services.AddSwaggerGen(c =>
             Array.Empty<string>()
         },
     });
+    // Controllers declare nested request DTOs with the same name (e.g. UpdateSharingRequest),
+    // so prefix nested types with their declaring type to keep schema ids unique.
+    c.CustomSchemaIds(SchemaId);
+
+    static string SchemaId(Type t)
+    {
+        var name = t.IsGenericType
+            ? $"{t.Name[..t.Name.IndexOf('`')]}Of{string.Join("And", t.GetGenericArguments().Select(SchemaId))}"
+            : t.Name;
+        return t.IsNested ? SchemaId(t.DeclaringType!) + name : name;
+    }
 });
 
 var app = builder.Build();
@@ -156,6 +181,13 @@ using (var scope = app.Services.CreateScope())
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = DateTime.UtcNow }));
 
+app.UseResponseCompression();
+app.UseRequestDecompression();
+app.Use((context, next) =>
+{
+    context.Response.Headers["X-Accept-Request-Encoding"] = "gzip, br";
+    return next();
+});
 app.UseCors();
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -167,6 +199,8 @@ app.MapGet("/u/{handle}", (string handle) => Results.File(
     Path.Combine(app.Environment.WebRootPath, "u.html"), "text/html"));
 app.MapGet("/g/{code}", (string code) => Results.File(
     Path.Combine(app.Environment.WebRootPath, "g.html"), "text/html"));
+app.MapGet("/f/{code}", (string code) => Results.File(
+    Path.Combine(app.Environment.WebRootPath, "f.html"), "text/html"));
 
 var logger = app.Services.GetRequiredService<ILogger<Program>>();
 logger.LogInformation("Todo & Game API started successfully!");

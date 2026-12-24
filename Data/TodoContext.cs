@@ -21,6 +21,11 @@ public class TodoContext : IdentityDbContext<IdentityUser>
     public DbSet<Guild> Guilds { get; set; }
     public DbSet<GuildMembership> GuildMemberships { get; set; }
     public DbSet<GuildPost> GuildPosts { get; set; }
+    public DbSet<Friendship> Friendships { get; set; }
+    public DbSet<FriendCode> FriendCodes { get; set; }
+    public DbSet<JournalPost> JournalPosts { get; set; }
+    public DbSet<JournalPostMedia> JournalPostMedia { get; set; }
+    public DbSet<StoreDocument> StoreDocuments { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -95,6 +100,7 @@ public class TodoContext : IdentityDbContext<IdentityUser>
             entity.HasKey(e => e.UserId);
             entity.Property(e => e.UserId).HasMaxLength(450);
             entity.Property(e => e.Payload).HasColumnType("jsonb").IsRequired();
+            entity.Property(e => e.Version).IsRowVersion();
         });
 
         modelBuilder.Entity<PublicProfile>(entity =>
@@ -131,6 +137,53 @@ public class TodoContext : IdentityDbContext<IdentityUser>
             entity.Property(e => e.DisplayName).HasMaxLength(100);
             entity.Property(e => e.Text).IsRequired().HasMaxLength(2000);
             entity.HasIndex(e => new { e.GuildId, e.CreatedAt });
+        });
+
+        modelBuilder.Entity<Friendship>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.FriendUserId).IsRequired().HasMaxLength(450);
+            entity.HasIndex(e => new { e.UserId, e.FriendUserId }).IsUnique();
+            entity.HasIndex(e => e.FriendUserId);
+        });
+
+        modelBuilder.Entity<FriendCode>(entity =>
+        {
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.UserId).HasMaxLength(450);
+            entity.Property(e => e.Code).IsRequired().HasMaxLength(8);
+            entity.HasIndex(e => e.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<JournalPost>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.ClientId).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.Type).IsRequired().HasMaxLength(16);
+            entity.Property(e => e.Text).HasMaxLength(10000);
+            entity.Property(e => e.MediaContentType).HasMaxLength(100);
+            entity.HasIndex(e => new { e.UserId, e.ClientId }).IsUnique();
+            entity.HasIndex(e => new { e.UserId, e.CreatedAt });
+        });
+
+        modelBuilder.Entity<JournalPostMedia>(entity =>
+        {
+            entity.HasKey(e => e.PostId);
+            entity.HasOne<JournalPost>()
+                  .WithOne()
+                  .HasForeignKey<JournalPostMedia>(e => e.PostId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StoreDocument>(entity =>
+        {
+            entity.ToTable("store_documents");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Collection).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.Data).IsRequired().HasColumnType("jsonb");
+            entity.HasIndex(e => new { e.Collection, e.CreatedAt });
         });
     }
 }

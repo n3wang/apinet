@@ -393,24 +393,8 @@ public class GuildController : ControllerBase
         return new string(chars);
     }
 
-    private async Task<string> ResolveDisplayNameAsync(string userId, CancellationToken ct)
-    {
-        var profile = await _db.PublicProfiles.FindAsync([userId], ct);
-        if (!string.IsNullOrWhiteSpace(profile?.DisplayName))
-        {
-            return profile!.DisplayName;
-        }
-
-        var user = await _users.FindByIdAsync(userId);
-        var email = user?.Email;
-        if (!string.IsNullOrWhiteSpace(email))
-        {
-            var at = email.IndexOf('@');
-            return at > 0 ? email[..at] : email;
-        }
-
-        return "Member";
-    }
+    private Task<string> ResolveDisplayNameAsync(string userId, CancellationToken ct) =>
+        DisplayNames.ResolveAsync(_db, _users, userId, ct);
 
     private string? UserId()
     {

@@ -8,6 +8,22 @@ public record GuildActivityEntry(string Type, string? Date, int Minutes, string?
 
 public record GuildMemberProgress(int TotalMinutes, int TotalSessions, List<GuildActivityEntry> Entries);
 
+/// What slice of a snapshot a viewer may see. Guild memberships and
+/// friendships both map onto this.
+public record ShareFilter(
+    bool ShareAllProjects,
+    IReadOnlyCollection<string> SharedProjectNames,
+    bool ShareFocusSessions,
+    bool ShareWorkoutSessions,
+    bool ShareProjectNames = true)
+{
+    public static ShareFilter From(GuildMembership m) =>
+        new(m.ShareAllProjects, m.SharedProjectNames, m.ShareFocusSessions, m.ShareWorkoutSessions);
+
+    public static ShareFilter From(Friendship f) =>
+        new(true, [], f.ShareFocusSessions, f.ShareWorkoutSessions, f.ShareProjectNames);
+}
+
 /// Derives a guild member's shareable activity straight from their already
 /// synced `SoloSnapshot` payload, filtered by their per-guild
 /// [GuildMembership] sharing config — mirrors the filtering
@@ -16,7 +32,10 @@ public record GuildMemberProgress(int TotalMinutes, int TotalSessions, List<Guil
 /// separately for guilds; it's always derived at read time.
 public static class GuildProgressReader
 {
-    public static GuildMemberProgress Read(JsonObject? payload, GuildMembership membership)
+    public static GuildMemberProgress Read(JsonObject? payload, GuildMembership membership) =>
+        Read(payload, ShareFilter.From(membership));
+
+    public static GuildMemberProgress Read(JsonObject? payload, ShareFilter membership)
     {
         if (payload == null)
         {
@@ -46,7 +65,7 @@ public static class GuildProgressReader
                     "focus",
                     GetString(pomodoro, "startTime"),
                     GetInt(pomodoro, "durationMinutes"),
-                    projectName));
+                    membership.ShareProjectNames ? projectName : null));
             }
         }
 

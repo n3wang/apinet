@@ -17,8 +17,11 @@ APINET_DIR := $(WORKDIR)/$(REPO_NAME)
 endif
 
 DEPLOY_DIR := /root/docker/sites/apinet
-# IRL Quest content packs: a clone of their own repo, mounted into the container.
-# Not in REPOS, so save-push-all never commits there.
+
+# IRL Quest content packs: a clone of their own repo, served by apinet from
+# Content:Root (mounted into the container). Not in REPOS, so save-push-all
+# never commits on the server.
+CONTENT_REPO ?= git@github.com:n3wang/irl_quest_content.git
 CONTENT_DIR ?= $(abspath $(APINET_DIR)/..)/irl_quest_content
 HEALTH_URL ?= https://apinet.l.l0l.in/health
 
@@ -70,6 +73,12 @@ clone-all:
 		git clone "$(APINET_REPO)" "$(APINET_DIR)"; \
 	else \
 		echo "    Repo exists: $(APINET_DIR)"; \
+	fi; \
+	echo "==> Ensuring content packs repo"; \
+	if [ ! -d "$(CONTENT_DIR)/.git" ]; then \
+		git clone "$(CONTENT_REPO)" "$(CONTENT_DIR)"; \
+	else \
+		echo "    Repo exists: $(CONTENT_DIR)"; \
 	fi; \
 	echo "Done."
 
